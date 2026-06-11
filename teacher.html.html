@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>아시아 인구 탐구 대시보드 [교사용]</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Playfair+Display:ital,wght@0,600;1,600&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: linear-gradient(135deg, #f3f4f6 0%, #f5f3ff 50%, #f0fdf4 100%);
+    }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+  <!-- DB Configuration Banner (Fallback) -->
+  <div id="firebase-setup-banner" class="bg-indigo-900 text-white text-xs px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md hidden">
+    <div class="flex items-center gap-2">
+      <span>⚙️</span>
+      <p class="font-medium">실시간 동기화를 위해 <strong>Firebase 설정</strong> 및 <strong>GAS URL</strong>을 입력해 주세요. (로컬에 저장됩니다)</p>
+    </div>
+    <button onclick="toggleSetupModal(true)" class="bg-white text-indigo-900 font-bold px-3 py-1.5 rounded-lg hover:bg-slate-100 transition">설정하기</button>
+  </div>
+
+  <!-- Header -->
+  <header class="relative overflow-hidden bg-gradient-to-r from-violet-100 to-indigo-50 border-b border-indigo-100 py-8 shadow-sm">
+    <div class="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div>
+        <span class="bg-violet-600 text-white font-bold text-[10px] px-3 py-1 rounded-full uppercase">Teacher Only</span>
+        <h1 class="text-2xl md:text-3xl font-black text-slate-900 mt-2">지리수행평가 교사용 대시보드 [보안인증]</h1>
+        <p class="text-slate-500 text-xs mt-1">학생들의 실시간 제출 탐구 결과와 형성평가 점수를 검토하고 안전하게 AI 피드백을 구성합니다.</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="toggleSetupModal(true)" class="bg-white border text-xs font-bold text-slate-600 px-4 py-2 rounded-xl hover:bg-slate-50">⚙️ DB & GAS 설정</button>
+        <button onclick="logoutTeacher()" class="bg-rose-500 text-white text-xs font-bold px-4 py-2 rounded-xl hover:bg-rose-600 transition">대시보드 잠그기 🔓</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-grow max-w-7xl w-full mx-auto px-6 py-8 space-y-6">
+
+    <!-- Auth Protected Screen -->
+    <div id="teacher-auth-state-screen" class="bg-white p-10 rounded-3xl max-w-md mx-auto text-center space-y-6 border border-slate-100 shadow-xl my-12">
+      <div class="text-4xl">🔒</div>
+      <div>
+        <h3 class="text-lg font-black">교사용 보안 인증</h3>
+        <p class="text-xs text-slate-400 mt-1">비밀번호(0609)를 입력해 주세요.</p>
+      </div>
+      <div>
+        <input type="password" id="teacher-password-input" placeholder="비밀번호 입력" class="w-full px-4 py-3 border border-slate-200 rounded-2xl text-center font-black tracking-widest text-lg" />
+        <span id="teacher-auth-error" class="text-[10px] text-rose-500 font-bold mt-2 block hidden">잘못된 암호입니다.</span>
+      </div>
+      <button onclick="submitTeacherAuth()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold text-sm transition">인증 후 입장</button>
+    </div>
+
+    <!-- Active Admin Screen -->
+    <div id="teacher-active-screen" class="space-y-6 hidden">
+      <!-- Real-Time Metrics row -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="bg-white p-6 rounded-2xl border flex flex-col justify-between">
+          <div>
+            <span class="text-xs font-bold text-slate-400">보고서 누적 제출 현황</span>
+            <div class="text-3xl font-black text-indigo-600 mt-1"><span id="lbl-submitted-count">0</span> / 25 명</div>
+          </div>
+          <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden mt-4">
+            <div id="bar-submission" class="bg-indigo-600 h-full" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="bg-white p-6 rounded-2xl border flex flex-col justify-between">
+          <div>
+            <span class="text-xs font-bold text-slate-400">피드백 완료 평균 성적</span>
+            <div class="text-3xl font-black text-teal-600 mt-1"><span id="lbl-average-score">0.0</span>점</div>
+          </div>
+        </div>
+        <div class="bg-white p-6 rounded-2xl border flex flex-col justify-between">
+          <div>
+            <span class="text-xs font-bold text-slate-400">형성평가 최고점</span>
+            <div class="text-3xl font-black text-rose-500 mt-1"><span id="lbl-max-score">0</span>점</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Graph & Actions split -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 bg-white p-6 rounded-2xl border h-72 relative">
+          <h4 class="text-xs font-bold text-slate-400 mb-2">📊 성적대 분포 실시간 요약</h4>
+          <div class="h-48 w-full relative">
+            <canvas id="chart-teacher-distribution"></canvas>
+          </div>
+        </div>
+        <div class="lg:col-span-7 bg-white p-6 rounded-2xl border flex flex-col justify-between">
+          <div class="space-y-3">
+            <h4 class="font-bold text-sm">💡 수행평가 제어 및 관리자 가이드</h4>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              학생들이 각자 기기에서 '제출하기'를 누르면 대기 상태(`pending`)로 감지되어 표에 추가됩니다. <br>
+              <strong>[피드백 작성]</strong>을 눌러 AI가 제안하는 피드백 초안을 확인 및 수정한 다음 전송을 승인하면, 즉시 학생 브라우저 화면에 성적과 최종 피드백이 실시간 연동되어 출력됩니다.
+            </p>
+          </div>
+          <div class="grid grid-cols-2 gap-3 mt-4 text-xs font-bold">
+            <button onclick="downloadCSV()" class="py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition flex justify-center gap-2">📥 엑셀용 CSV 다운로드</button>
+            <button onclick="resetSubmittedReports()" class="py-3 bg-white text-rose-500 border border-rose-100 hover:bg-rose-50 rounded-xl transition">🚨 전체 제출기록 리셋</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Datatable -->
+      <div class="bg-white p-6 rounded-3xl border shadow-sm space-y-4">
+        <h4 class="font-black text-slate-900 text-base">📋 학생 보고서 연동 목록</h4>
+        <div class="overflow-x-auto text-xs">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b text-slate-500 font-bold">
+                <th class="py-3 px-4">학적 정보</th>
+                <th class="py-3 px-4">성명</th>
+                <th class="py-3 px-4 text-center">피드백 수신 상태</th>
+                <th class="py-3 px-4 text-center">형성평가 점수</th>
+                <th class="py-3 px-4">제출 일시</th>
+                <th class="py-3 px-4 text-center">동작</th>
+              </tr>
+            </thead>
+            <tbody id="teacher-tbody" class="divide-y font-medium text-slate-700">
+              <tr>
+                <td colspan="6" class="py-8 text-center text-slate-400">보안 인증 완료 대기 중...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- FIREBASE & GAS SETUP MODAL -->
+  <div id="firebase-setup-modal" class="fixed inset-0 bg-slate-950/40 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 text-xs">
+      <h3 class="text-base font-black text-slate-900">⚙️ 연동 및 GAS 보안 설정</h3>
+      <div class="space-y-2">
+        <label class="block font-bold">Firebase Configuration (JSON)</label>
+        <textarea id="firebase-config-textarea" rows="5" class="w-full p-3 border border-slate-200 rounded-xl font-mono text-[11px]"></textarea>
+      </div>
+      <div class="space-y-2">
+        <label class="block font-bold">Google Apps Script Web App URL (AI 채점기용)</label>
+        <input type="text" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="w-full p-2.5 border border-slate-200 rounded-xl font-medium" />
+        <p class="text-[10px] text-slate-400 leading-relaxed">배포한 GAS 웹 앱 URL을 등록하면 교사용 채점 시 Gemini AI 엔진을 안전하게 대행 작동시킵니다.</p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button onclick="toggleSetupModal(false)" class="px-4 py-2 bg-slate-100 text-slate-500 rounded-xl font-bold">취소</button>
+        <button onclick="saveFirebaseConfig()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold">설정 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEACHER REVIEW & FEEDBACK PANEL MODAL -->
+  <div id="teacher-feedback-modal" class="fixed inset-0 bg-slate-950/40 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl p-6 md:p-8 max-w-5xl w-full shadow-2xl space-y-5 overflow-y-auto max-h-[90vh]">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+        <h3 class="text-lg font-black text-slate-950" id="feedback-student-header">김탐구 학생 보고서 검토 및 피드백 작성</h3>
+        <button onclick="closeTeacherFeedbackModal()" class="text-slate-400 hover:text-slate-600 text-lg">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Left Column: Student Response (Read-Only) -->
+        <div class="space-y-4 max-h-[50vh] overflow-y-auto pr-2 text-xs leading-relaxed">
+          <div class="bg-slate-50 p-4 rounded-xl">
+            <span class="text-[10px] text-indigo-600 font-bold block">문항 1. 자연증가율 변화 분석</span>
+            <p class="font-semibold text-slate-700 whitespace-pre-wrap mt-1" id="feedback-view-q1">내용</p>
+          </div>
+          <div class="bg-slate-50 p-4 rounded-xl">
+            <span class="text-[10px] text-indigo-600 font-bold block">문항 2. 인구 특징 변천 비교</span>
+            <p class="font-semibold text-slate-700 whitespace-pre-wrap mt-1" id="feedback-view-q2">내용</p>
+          </div>
+          <div class="bg-slate-50 p-4 rounded-xl">
+            <span class="text-[10px] text-indigo-600 font-bold block">문항 3. 인구 구조 미래상 추론</span>
+            <p class="font-semibold text-slate-700 whitespace-pre-wrap mt-1" id="feedback-view-q3">내용</p>
+          </div>
+        </div>
+
+        <!-- Right Column: Interactive Editor Form -->
+        <div class="space-y-3 text-xs bg-slate-50/50 p-5 rounded-2xl border">
+          <div class="flex justify-between items-center border-b pb-2">
+            <span class="font-bold text-indigo-800">🤖 AI 보조 엔진 (GAS 대행)</span>
+            <button onclick="generateAIDraftForTeacher()" id="btn-trigger-ai-draft" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-black text-[10px]">✨ AI 피드백 초안 생성</button>
+          </div>
+          <div class="grid grid-cols-3 gap-2 items-center">
+            <label class="font-bold col-span-2">형성평가 점수 (0~100)</label>
+            <input type="number" id="feedback-input-score" min="0" max="100" class="w-full p-2 border rounded-xl text-center font-black text-indigo-600" />
+          </div>
+          <div class="space-y-1">
+            <label class="font-bold text-slate-700 block">👏 잘한 점 (강점)</label>
+            <textarea id="feedback-input-strengths" rows="2" class="w-full p-2.5 border rounded-xl font-semibold text-slate-700"></textarea>
+          </div>
+          <div class="space-y-1">
+            <label class="font-bold text-slate-700 block">💡 보완할 점 (성장 가이드)</label>
+            <textarea id="feedback-input-improvements" rows="2" class="w-full p-2.5 border rounded-xl font-semibold text-slate-700"></textarea>
+          </div>
+          <div class="space-y-1">
+            <label class="font-bold text-slate-700 block">📝 교사 최종 총평</label>
+            <textarea id="feedback-input-detailed" rows="3" class="w-full p-2.5 border rounded-xl font-semibold text-slate-700"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-4 border-t flex justify-end gap-2 text-xs">
+        <button onclick="closeTeacherFeedbackModal()" class="py-2.5 px-4 bg-slate-100 rounded-xl font-bold">닫기</button>
+        <button onclick="sendFinalFeedbackToStudent()" class="py-2.5 px-6 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black">✉️ 최종 검토 승인 및 학생에게 피드백 전송</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="custom-toast" class="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3 rounded-xl text-xs transform translate-y-20 opacity-0 transition-all font-semibold"></div>
+
+  <!-- FIREBASE INTEGRATION MODULE -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, collection, onSnapshot, updateDoc, deleteDoc, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-asia-simulator';
+    let firebaseConfig = null;
+    let gasUrl = "";
+    let db = null;
+    let auth = null;
+    let user = null;
+
+    let localSubmissions = []; 
+    let activeReviewKey = ""; 
+    let distributionChart = null;
+
+    try {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        firebaseConfig = JSON.parse(__firebase_config);
+      }
+    } catch(e) {}
+
+    if (!firebaseConfig) {
+      const saved = localStorage.getItem("custom_firebase_config");
+      if (saved) {
+        try {
+          firebaseConfig = JSON.parse(saved);
+        } catch(e) {}
+      }
+    }
+
+    gasUrl = localStorage.getItem("custom_gas_url") || "";
+
+    if (!firebaseConfig) {
+      document.getElementById("firebase-setup-banner").classList.remove("hidden");
+    }
+
+    function initializeFirebaseForTeacher() {
+      try {
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        const initAuth = async () => {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+        };
+        initAuth();
+
+        onAuthStateChanged(auth, (u) => {
+          user = u;
+          if (user && isTeacherAuthenticated) {
+            showToast("실시간 Firestore 데이터베이스 파이프라인 동기화 시작", "success");
+            startTeacherLiveListener();
+          }
+        });
+      } catch (e) {
+        showToast("Firebase 설정 점검 요망.", "warning");
+      }
+    }
+
+    window.initializeFirebaseForTeacher = initializeFirebaseForTeacher;
+
+    window.toggleSetupModal = function(show) {
+      const modal = document.getElementById("firebase-setup-modal");
+      if (show) {
+        modal.classList.remove("hidden");
+        document.getElementById("firebase-config-textarea").value = firebaseConfig ? JSON.stringify(firebaseConfig, null, 2) : "";
+        document.getElementById("gas-url-input").value = gasUrl;
+      } else {
+        modal.classList.add("hidden");
+      }
+    };
+
+    window.saveFirebaseConfig = function() {
+      const configStr = document.getElementById("firebase-config-textarea").value.trim();
+      const enteredGasUrl = document.getElementById("gas-url-input").value.trim();
+      try {
+        const parsed = JSON.parse(configStr);
+        localStorage.setItem("custom_firebase_config", JSON.stringify(parsed));
+        localStorage.setItem("custom_gas_url", enteredGasUrl);
+        firebaseConfig = parsed;
+        gasUrl = enteredGasUrl;
+        document.getElementById("firebase-setup-banner").classList.add("hidden");
+        toggleSetupModal(false);
+        showToast("데이터베이스 및 GAS 설정 갱신 완료", "success");
+        setTimeout(() => location.reload(), 1000);
+      } catch (e) {
+        alert("JSON 포맷을 다시 확인하십시오.");
+      }
+    };
+
+    let liveUnsubscribe = null;
+    function startTeacherLiveListener() {
+      if (liveUnsubscribe) liveUnsubscribe();
+      if (!db || !user) return;
+
+      const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'submissions');
+      
+      liveUnsubscribe = onSnapshot(colRef, (snapshot) => {
+        localSubmissions = [];
+        snapshot.forEach((doc) => {
+          localSubmissions.push({
+            id: doc.id,
+            ...doc.data()
+          });
+        });
+        localSubmissions.sort((a, b) => b.date.localeCompare(a.date));
+        renderMetrics();
+      }, (err) => {
+        console.error(err);
+        showToast("연동 불가: 보안 규칙을 확인해 주세요.", "warning");
+      });
+    }
+
+    function renderMetrics() {
+      const count = localSubmissions.length;
+      document.getElementById("lbl-submitted-count").innerText = count;
+      document.getElementById("bar-submission").style.width = `${Math.min((count / 25) * 100, 100)}%`;
+
+      const completed = localSubmissions.filter(s => s.feedbackStatus === "completed");
+      let average = 0;
+      let max = 0;
+      if (completed.length > 0) {
+        const sum = completed.reduce((acc, c) => acc + c.score, 0);
+        average = (sum / completed.length).toFixed(1);
+        max = Math.max(...completed.map(c => c.score));
+      }
+
+      document.getElementById("lbl-average-score").innerText = average;
+      document.getElementById("lbl-max-score").innerText = max;
+
+      const tbody = document.getElementById("teacher-tbody");
+      tbody.innerHTML = "";
+
+      if (count === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-8 text-center text-slate-400">제출된 실시간 탐구 보고서 내역이 아직 대기 중입니다.</td>
+          </tr>
+        `;
+      } else {
+        localSubmissions.forEach((report, index) => {
+          const tr = document.createElement("tr");
+          tr.className = "hover:bg-slate-50 border-b transition";
+
+          const badge = report.feedbackStatus === "pending" 
+            ? `<span class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-bold">대기 중</span>`
+            : `<span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-bold">검토 완료</span>`;
+
+          tr.innerHTML = `
+            <td class="py-3 px-4 font-bold text-slate-600">${report.classInfo}</td>
+            <td class="py-3 px-4 font-bold text-slate-900">${report.studentName}</td>
+            <td class="py-3 px-4 text-center">${badge}</td>
+            <td class="py-3 px-4 text-center font-bold text-indigo-600">${report.feedbackStatus === 'completed' ? report.score + '점' : '-'}</td>
+            <td class="py-3 px-4 text-slate-400 font-semibold">${report.date}</td>
+            <td class="py-3 px-4 text-center">
+              <div class="flex items-center justify-center gap-2">
+                <button onclick="openFeedbackReviewModal(${index})" class="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg font-bold transition">피드백 작성</button>
+                <button onclick="deleteReport('${report.id}')" class="text-rose-500 hover:bg-rose-50 p-1 rounded">✕</button>
+              </div>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      updateTeacherDistributionChart();
+    }
+
+    window.openFeedbackReviewModal = function(index) {
+      const report = localSubmissions[index];
+      if (!report) return;
+
+      activeReviewKey = report.id;
+
+      document.getElementById("feedback-student-header").innerText = `${report.studentName} 학생 수행 보고서 피드백 관리`;
+      document.getElementById("feedback-view-q1").innerText = report.q1;
+      document.getElementById("feedback-view-q2").innerText = report.q2;
+      document.getElementById("feedback-view-q3").innerText = report.q3;
+
+      document.getElementById("feedback-input-score").value = report.score || 85;
+      document.getElementById("feedback-input-strengths").value = report.strengths || "";
+      document.getElementById("feedback-input-improvements").value = report.improvements || "";
+      document.getElementById("feedback-input-detailed").value = report.detailed_feedback || "";
+
+      document.getElementById("teacher-feedback-modal").classList.remove("hidden");
+    };
+
+    window.closeTeacherFeedbackModal = function() {
+      document.getElementById("teacher-feedback-modal").classList.add("hidden");
+      activeReviewKey = "";
+    };
+
+    // AI Generation inside modal - Securely routes to GAS to prevent client-side API Key exposure
+    window.generateAIDraftForTeacher = async function() {
+      if (!gasUrl) {
+        showToast("연동용 GAS Web App URL이 공백입니다. 모달에서 설정해 주세요.", "warning");
+        toggleSetupModal(true);
+        return;
+      }
+      if (!activeReviewKey) return;
+      const report = localSubmissions.find(s => s.id === activeReviewKey);
+      if (!report) return;
+
+      const btn = document.getElementById("btn-trigger-ai-draft");
+      btn.disabled = true;
+      btn.innerText = "⚡ AI 분석 중...";
+
+      try {
+        const payload = {
+          action: "teacher_grading",
+          studentName: report.studentName,
+          q1: report.q1,
+          q2: report.q2,
+          q3: report.q3
+        };
+
+        const response = await fetch(gasUrl, {
+          method: 'POST',
+          mode: 'cors',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify(payload)
+        });
+
+        if (response.ok) {
+          const res = await response.json();
+          // Safe JSON parsing for GAS-to-Gemini structured payload
+          let rawData = res.data || res.feedback;
+          if (typeof rawData === 'string') {
+            rawData = rawData.trim();
+            if (rawData.startsWith("```json")) rawData = rawData.substring(7);
+            if (rawData.endsWith("```")) rawData = rawData.substring(0, rawData.length - 3);
+            rawData = JSON.parse(rawData.trim());
+          }
+          
+          document.getElementById("feedback-input-score").value = rawData.score || 90;
+          document.getElementById("feedback-input-strengths").value = rawData.strengths || "";
+          document.getElementById("feedback-input-improvements").value = rawData.improvements || "";
+          document.getElementById("feedback-input-detailed").value = rawData.detailed_feedback || "";
+          showToast("AI 피드백 초안 수집 완료. 수정한 후 전송하세요!", "success");
+        } else {
+          throw new Error("HTTP connection failure to GAS.");
+        }
+      } catch (e) {
+        console.error(e);
+        applyLocalFallbackDraft(report);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "✨ AI 피드백 초안 생성";
+      }
+    };
+
+    function applyLocalFallbackDraft(report) {
+      document.getElementById("feedback-input-score").value = 90;
+      document.getElementById("feedback-input-strengths").value = `${report.studentName} 학생은 출생율과 사망율 데이터를 기반으로 자연증가율 격차 메커니즘을 훌륭하게 성찰했습니다.`;
+      document.getElementById("feedback-input-improvements").value = `수정된 KOSIS 통계청 대한민국 출산율 수치를 대입하여 사회 변화 모습을 더 정량적으로 다듬어 보세요.`;
+      document.getElementById("feedback-input-detailed").value = `중학교 수행 성취 기준에 충실한 우수 보고서입니다. 자신감을 갖고 지리 탐구 지식을 사회 현상에 다양하게 투영해 보기 바랍니다.`;
+      showToast("로컬 알고리즘 기반 보조 초안 적용 완료.", "success");
+    }
+
+    window.sendFinalFeedbackToStudent = async function() {
+      if (!activeReviewKey || !db) return;
+
+      const score = parseInt(document.getElementById("feedback-input-score").value) || 0;
+      const strengths = document.getElementById("feedback-input-strengths").value.trim();
+      const improvements = document.getElementById("feedback-input-improvements").value.trim();
+      const detailed = document.getElementById("feedback-input-detailed").value.trim();
+
+      if (!strengths || !improvements || !detailed) {
+        showToast("모든 피드백 항목을 작성해 주셔야 수신 동기화가 가능합니다.", "warning");
+        return;
+      }
+
+      try {
+        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'submissions', activeReviewKey);
+        await updateDoc(docRef, {
+          score: Math.min(Math.max(score, 0), 100),
+          strengths,
+          improvements,
+          detailed_feedback: detailed,
+          feedbackStatus: "completed",
+          date: new Date().toISOString().slice(0, 19).replace('T', ' ').slice(0, 16)
+        });
+
+        showToast("학생 기기로 평가 피드백 전송 성공 및 동기화 완료!", "success");
+        closeTeacherFeedbackModal();
+      } catch (e) {
+        console.error(e);
+        showToast("DB 전송 거부됨. Firebase 쓰기 권한 설정을 체크해 주세요.", "warning");
+      }
+    };
+
+    window.deleteReport = async function(id) {
+      if (!db || !confirm("이 학생의 제출을 파기하시겠습니까?")) return;
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'submissions', id));
+        showToast("제출이 데이터베이스에서 파기되었습니다.", "success");
+      } catch (e) {
+        showToast("삭제 실패", "warning");
+      }
+    };
+
+    window.resetSubmittedReports = async function() {
+      if (!db || !confirm("🚨 주의: 데이터베이스에 있는 모든 학생들의 제출 데이터가 유실됩니다. 계속합니까?")) return;
+      try {
+        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'submissions');
+        const qSnap = await getDocs(colRef);
+        
+        const deletePromises = [];
+        qSnap.forEach(docSnap => {
+          deletePromises.push(deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'submissions', docSnap.id)));
+        });
+        
+        await Promise.all(deletePromises);
+        showToast("데이터베이스 전체가 리셋되었습니다.", "warning");
+      } catch(e) {
+        showToast("초기화 실패", "warning");
+      }
+    };
+
+    window.downloadCSV = function() {
+      if (localSubmissions.length === 0) {
+        showToast("저장할 데이터가 존재하지 않습니다.", "warning");
+        return;
+      }
+      let csv = "학적 정보,성명,피드백 수신 상태,수행평가 점수,제출 일시,문항 1 답변,문항 2 답변,문항 3 답변,강점 피드백,조언,교사 총평\n";
+      localSubmissions.forEach(r => {
+        const clean = (s) => `"${(s || '').replace(/"/g, '""')}"`;
+        csv += [
+          clean(r.classInfo),
+          clean(r.studentName),
+          r.feedbackStatus === "completed" ? "완료" : "대기 중",
+          r.feedbackStatus === "completed" ? r.score : "-",
+          clean(r.date),
+          clean(r.q1),
+          clean(r.q2),
+          clean(r.q3),
+          clean(r.strengths),
+          clean(r.improvements),
+          clean(r.detailed_feedback)
+        ].join(",") + "\n";
+      });
+
+      const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", `지리수행평가_인구시뮬레이션_교사출력본.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast("CSV 파일 저장이 시작되었습니다.", "success");
+    };
+
+    function updateTeacherDistributionChart() {
+      const ctx = document.getElementById("chart-teacher-distribution").getContext("2d");
+      let high = 0, mid = 0, low = 0;
+      localSubmissions.filter(s => s.feedbackStatus === "completed").forEach(s => {
+        if (s.score >= 90) high++;
+        else if (s.score >= 80) mid++;
+        else low++;
+      });
+
+      if (distributionChart) distributionChart.destroy();
+      distributionChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['우수 (90+)', '보통 (80대)', '분발 (80미만)'],
+          datasets: [{
+            data: [high, mid, low],
+            backgroundColor: ['#2dd4bf', '#818cf8', '#f43f5e']
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+  </script>
+
+  <!-- AUTH & CORE PAGE CONTROLS -->
+  <script>
+    let isTeacherAuthenticated = false;
+
+    function submitTeacherAuth() {
+      const pw = document.getElementById("teacher-password-input").value;
+      if (pw === "0609") {
+        isTeacherAuthenticated = true;
+        document.getElementById("teacher-auth-state-screen").classList.add("hidden");
+        document.getElementById("teacher-active-screen").classList.remove("hidden");
+        showToast("인증 성공! 대시보드를 불러옵니다.", "success");
+        if (typeof window.initializeFirebaseForTeacher === 'function') {
+          window.initializeFirebaseForTeacher(); 
+        }
+      } else {
+        document.getElementById("teacher-auth-error").classList.remove("hidden");
+      }
+    }
+
+    function logoutTeacher() {
+      isTeacherAuthenticated = false;
+      document.getElementById("teacher-auth-state-screen").classList.remove("hidden");
+      document.getElementById("teacher-active-screen").classList.add("hidden");
+      document.getElementById("teacher-password-input").value = "";
+      showToast("대시보드 안전 잠금 수립완료", "info");
+    }
+
+    function showToast(msg, type) {
+      const toast = document.getElementById("custom-toast");
+      if (!toast) return;
+      toast.innerText = msg;
+      toast.classList.remove("translate-y-20", "opacity-0");
+      setTimeout(() => toast.classList.add("translate-y-20", "opacity-0"), 3000);
+    }
+  </script>
+</body>
+</html>

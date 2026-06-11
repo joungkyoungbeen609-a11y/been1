@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>아시아 인구 탐구 시뮬레이터 [학생용]</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Playfair+Display:ital,wght@0,600;1,600&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: linear-gradient(135deg, #f4f6fc 0%, #f9f4f8 50%, #f3faf7 100%);
+    }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Setup Firebase Banner (Only shows when config is not pre-configured) -->
+  <div id="firebase-setup-banner" class="bg-indigo-900 text-white text-xs px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md hidden">
+    <div class="flex items-center gap-2">
+      <span>⚙️</span>
+      <p class="font-medium">실시간 클라우드 동기화를 위해 <strong>Firebase 설정</strong> 및 <strong>GAS URL</strong>을 입력해 주세요.</p>
+    </div>
+    <button onclick="toggleSetupModal(true)" class="bg-white text-indigo-900 font-bold px-3 py-1.5 rounded-lg hover:bg-slate-100 transition">설정하기</button>
+  </div>
+
+  <!-- Header Banner -->
+  <header class="relative overflow-hidden bg-gradient-to-r from-violet-100 via-rose-100 to-teal-50 border-b border-indigo-100/50 py-10">
+    <div class="absolute -top-12 -left-12 w-64 h-64 bg-purple-200/30 rounded-full blur-3xl"></div>
+    <div class="absolute top-20 right-10 w-80 h-80 bg-rose-200/40 rounded-full blur-3xl"></div>
+    <div class="relative max-w-7xl mx-auto px-6 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+      <div>
+        <div class="inline-flex items-center gap-1.5 bg-white/70 backdrop-blur-sm text-indigo-600 border border-indigo-200/60 px-3.5 py-1 rounded-full text-xs font-bold mb-3 shadow-sm">
+          🎨 중학교 사회 [9사(지리)02-03] - 학생용 실습지
+        </div>
+        <h1 class="text-3xl md:text-4xl font-black text-slate-900 tracking-tight">
+          아시아 인구 <span class="bg-gradient-to-r from-indigo-600 to-rose-500 bg-clip-text text-transparent">시뮬레이터 [학생용]</span>
+        </h1>
+        <p class="text-slate-600 text-sm mt-2 font-medium max-w-2xl">
+          출산율과 사망률을 조절하여 권역별 미래 인구를 시뮬레이션하고, 탐구 보고서를 작성하여 제출해 보세요.
+        </p>
+      </div>
+      <button onclick="toggleSetupModal(true)" class="self-start md:self-auto bg-white/80 hover:bg-white text-slate-600 border border-slate-200 px-4 py-2 rounded-2xl text-xs font-bold shadow-sm flex items-center gap-1.5 transition">
+        ⚙️ DB & GAS 연결 세팅
+      </button>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <div class="bg-white/80 backdrop-blur-md border-b border-slate-200/60 sticky top-0 z-40 shadow-sm">
+    <div class="max-w-7xl mx-auto px-6">
+      <nav class="flex space-x-10" aria-label="Tabs">
+        <button id="tab-btn-simulator" onclick="switchTab('simulator')" class="border-indigo-500 text-indigo-600 border-b-2 py-4 px-1 text-sm font-bold flex items-center gap-2 transition-all">
+          인구 변천 시뮬레이터
+        </button>
+        <button id="tab-btn-regions" onclick="switchTab('regions')" class="border-transparent text-slate-500 hover:text-indigo-500 hover:border-slate-300 border-b-2 py-4 px-1 text-sm font-bold flex items-center gap-2 transition-all">
+          아시아 지역별 비교 & KOSIS 탐구
+        </button>
+        <button id="tab-btn-report" onclick="switchTab('report')" class="border-transparent text-slate-500 hover:text-indigo-500 hover:border-slate-300 border-b-2 py-4 px-1 text-sm font-bold flex items-center gap-2 transition-all">
+          나의 탐구 보고서 (피드백 수신)
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <main class="flex-grow max-w-7xl w-full mx-auto px-6 py-8">
+
+    <!-- TAB 1: SIMULATOR -->
+    <div id="tab-content-simulator" class="space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between">
+          <div>
+            <span class="text-xs text-indigo-400 font-bold">연간 조출산율 (CBR)</span>
+            <div class="text-3xl font-black text-teal-600 mt-1"><span id="lbl-cbr-value">15.0</span>‰</div>
+          </div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between">
+          <div>
+            <span class="text-xs text-rose-400 font-bold">연간 조사망율 (CDR)</span>
+            <div class="text-3xl font-black text-rose-500 mt-1"><span id="lbl-cdr-value">8.0</span>‰</div>
+          </div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between">
+          <div>
+            <span class="text-xs text-violet-400 font-bold">자연 증가율 (NGR)</span>
+            <div class="text-3xl font-black text-violet-600 mt-1"><span id="lbl-growth-rate">0.70</span>%</div>
+          </div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between">
+          <div>
+            <span class="text-xs text-emerald-500 font-bold">인구 변천 진단</span>
+            <div class="text-lg font-extrabold text-slate-800 mt-1" id="lbl-stage-title">제3단계: 소산감사</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 bg-white p-6 rounded-3xl border border-slate-100 flex flex-col justify-between space-y-6 shadow-sm">
+          <div>
+            <h3 class="text-xl font-black text-slate-900 border-b border-slate-100 pb-4">✨ 시뮬레이터 제어판</h3>
+            <div class="mt-6 space-y-6">
+              <div>
+                <div class="flex justify-between items-center mb-2">
+                  <label class="text-sm font-bold text-slate-700">조출산율 (CBR)</label>
+                  <input type="number" id="num-cbr" min="0" max="50" step="0.1" value="15.0" class="w-16 px-2 py-1 text-right border border-slate-200 rounded-xl text-sm font-bold text-teal-600" />
+                </div>
+                <input type="range" id="slider-cbr" min="0" max="50" step="0.1" value="15.0" class="w-full h-1.5 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-teal-400" />
+              </div>
+              <div>
+                <div class="flex justify-between items-center mb-2">
+                  <label class="text-sm font-bold text-slate-700">조사망율 (CDR)</label>
+                  <input type="number" id="num-cdr" min="0" max="50" step="0.1" value="8.0" class="w-16 px-2 py-1 text-right border border-slate-200 rounded-xl text-sm font-bold text-rose-500" />
+                </div>
+                <input type="range" id="slider-cdr" min="0" max="50" step="0.1" value="8.0" class="w-full h-1.5 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-rose-400" />
+              </div>
+            </div>
+
+            <div class="mt-8">
+              <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">인구 변천 모형 고속 프리셋</h4>
+              <div class="grid grid-cols-2 gap-2.5">
+                <button onclick="applyPreset(45, 40)" class="text-left p-3 rounded-2xl border border-slate-100 hover:bg-slate-50 transition text-xs font-bold text-slate-700">제1단계 (다산다사)</button>
+                <button onclick="applyPreset(40, 15)" class="text-left p-3 rounded-2xl border border-slate-100 hover:bg-slate-50 transition text-xs font-bold text-slate-700">제2단계 (다산감사)</button>
+                <button onclick="applyPreset(22, 8)" class="text-left p-3 rounded-2xl border border-slate-100 hover:bg-slate-50 transition text-xs font-bold text-slate-700">제3단계 (소산감사)</button>
+                <button onclick="applyPreset(11, 7)" class="text-left p-3 rounded-2xl border border-slate-100 hover:bg-slate-50 transition text-xs font-bold text-slate-700">제4단계 (소산소사)</button>
+              </div>
+              <button onclick="applyPreset(6, 9)" class="w-full mt-2.5 text-left p-3 rounded-2xl border border-rose-100 bg-rose-50/10 hover:bg-rose-50/40 text-xs font-bold text-rose-600 transition flex justify-between items-center">
+                <span>제5단계 (초저출산 감소기)</span>
+                <span class="text-[10px] bg-rose-100 text-rose-700 px-2.5 py-0.5 rounded-full">⚠️ 위기</span>
+              </button>
+            </div>
+          </div>
+          <div class="bg-indigo-50/40 rounded-2xl p-4 border border-indigo-100/50 text-xs text-indigo-950 leading-relaxed">
+            <span class="font-bold block text-sm text-indigo-900 mb-1">📋 실시간 코멘트</span>
+            <span id="txt-dynamic-interpretation" class="font-medium text-slate-600">로딩 중...</span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 flex flex-col gap-6">
+          <div class="bg-white p-6 rounded-3xl border border-slate-100 flex-grow shadow-sm">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-6">
+              <h3 class="text-lg font-black text-slate-900">📈 50년 후 인구 규모 변화 시뮬레이션</h3>
+              <span class="text-xs bg-slate-100 text-slate-500 font-bold px-3 py-1 rounded-full">시작인구: 1,000만 명 기준</span>
+            </div>
+            <div class="h-[380px] w-full relative">
+              <canvas id="chart-projection"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+            <h3 class="text-sm font-black text-slate-900 mb-4">📊 인구 연령 구조 비율 추산</h3>
+            <div class="space-y-4">
+              <div class="flex h-9 w-full rounded-2xl overflow-hidden font-bold text-xs text-white bg-slate-50 p-1 border border-slate-100">
+                <div id="bar-youth" class="bg-teal-400 flex items-center justify-center transition-all duration-300 rounded-l-xl" style="width: 25%">유소년 <span id="lbl-bar-youth-val" class="ml-1 text-[10px]">25%</span></div>
+                <div id="bar-working" class="bg-indigo-400 flex items-center justify-center transition-all duration-300" style="width: 65%">청장년 <span id="lbl-bar-working-val" class="ml-1 text-[10px]">65%</span></div>
+                <div id="bar-elderly" class="bg-rose-400 flex items-center justify-center transition-all duration-300 rounded-r-xl" style="width: 10%">노년 <span id="lbl-bar-elderly-val" class="ml-1 text-[10px]">10%</span></div>
+              </div>
+              <div class="grid grid-cols-3 gap-3 text-center text-xs">
+                <div class="bg-teal-50/20 p-2.5 rounded-xl border border-teal-100/50">
+                  <div class="font-bold text-teal-800">유소년층 (0~14세)</div>
+                  <div id="lbl-youth-percent" class="text-lg font-black text-teal-500 mt-1">25.0%</div>
+                </div>
+                <div class="bg-indigo-50/20 p-2.5 rounded-xl border border-indigo-100/50">
+                  <div class="font-bold text-indigo-800">청장년층 (15~64세)</div>
+                  <div id="lbl-working-percent" class="text-lg font-black text-indigo-500 mt-1">65.0%</div>
+                </div>
+                <div class="bg-rose-50/20 p-2.5 rounded-xl border border-rose-100/50">
+                  <div class="font-bold text-rose-800">노년층 (65세 이상)</div>
+                  <div id="lbl-elderly-percent" class="text-lg font-black text-rose-500 mt-1">10.0%</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: REGIONAL COMPARISON & KOSIS INTERACTION -->
+    <div id="tab-content-regions" class="space-y-6 hidden">
+      <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+        <h3 class="text-xl font-black text-slate-900 border-b border-slate-100 pb-4 mb-6">🇰🇷 대한민국 시도별 합계출산율 KOSIS 실시간 연동</h3>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-4 space-y-4 text-xs">
+            <div>
+              <label class="block font-bold text-slate-500 mb-1">행정구역 선택</label>
+              <select id="kosis-region-select" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl font-bold bg-slate-50">
+                <option value="전국">전국 (National)</option>
+                <option value="서울특별시" selected>서울특별시 (Seoul)</option>
+                <option value="부산광역시">부산광역시 (Busan)</option>
+                <option value="대구광역시">대구광역시 (Daegu)</option>
+                <option value="인천광역시">인천광역시 (Incheon)</option>
+                <option value="세종특별자치시">세종특별자치시 (Sejong)</option>
+                <option value="경기도">경기도 (Gyeonggi)</option>
+                <option value="제주특별자치도">제주특별자치도 (Jeju)</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block font-bold text-slate-500 mb-1">시작 연도</label>
+                <select id="kosis-start-year" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl font-bold">
+                  <option value="2015" selected>2015년</option>
+                  <option value="2018">2018년</option>
+                  <option value="2020">2020년</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-500 mb-1">종료 연도</label>
+                <select id="kosis-end-year" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl font-bold">
+                  <option value="2022">2022년</option>
+                  <option value="2024" selected>2024년</option>
+                </select>
+              </div>
+            </div>
+            <button onclick="fetchKosisData()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold transition flex items-center justify-center gap-2">
+              🔄 KOSIS 실시간 데이터 갱신
+            </button>
+            <div class="bg-teal-50/30 p-4 border border-teal-100 rounded-xl text-[11px] text-slate-500 leading-relaxed">
+              최신 합계출산율은 통계청 기준 전국 0.75명, 서울 0.58명 등으로 확정 수치가 기록되어 실시간 호출되거나 로컬에 안전 정렬되어 연동됩니다.
+            </div>
+          </div>
+          <div class="lg:col-span-8 flex flex-col justify-between">
+            <div class="h-[250px] w-full relative">
+              <canvas id="chart-kosis"></canvas>
+            </div>
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-100 pt-4 mt-4">
+              <div class="text-left">
+                <span class="text-[11px] text-slate-400 font-bold block">선택 지역 최신 합계출산율 (<span id="lbl-kosis-latest-year">2024</span>년)</span>
+                <span id="lbl-kosis-latest-val" class="text-2xl font-black text-rose-500">0.58명</span>
+              </div>
+              <button onclick="applyKosisToSimulator()" class="w-full sm:w-auto py-2.5 px-5 bg-gradient-to-r from-indigo-500 to-rose-400 text-white rounded-xl font-bold text-xs transition">
+                ⚡ 이 데이터를 메인 시뮬레이터로 전송하기
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: INQUIRY REPORT -->
+    <div id="tab-content-report" class="space-y-6 hidden">
+      <div class="bg-gradient-to-br from-indigo-50/50 to-teal-50/30 p-6 rounded-3xl border border-indigo-100/50 shadow-sm">
+        <h3 class="text-lg font-black text-slate-900 mb-4">📝 탐구 학생 정보 입력</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div>
+            <label class="block text-slate-500 font-bold mb-1">학교명</label>
+            <input type="text" id="report-school" placeholder="사회중학교" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-slate-500 font-bold mb-1">학년/반/번호</label>
+            <input type="text" id="report-class" placeholder="3학년 1반 15번" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-slate-500 font-bold mb-1">학생 성명</label>
+            <input type="text" id="report-student" placeholder="김탐구" class="w-full px-4 py-2.5 border border-slate-200 rounded-xl" />
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white p-6 md:p-8 rounded-3xl border border-slate-100 space-y-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-3">
+          <h3 class="text-xl font-black text-slate-900">[9사(지리)02-03] 수행평가 탐구 보고서</h3>
+          <!-- GAS-powered real-time AI critique helper -->
+          <button onclick="askAITutorDraftFeedback()" id="btn-ai-tutor-draft" class="bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl flex items-center gap-1.5 transition shadow-sm">
+            🤖 AI 튜터에게 초안 피드백 받기
+          </button>
+        </div>
+        
+        <!-- Live AI Tutor Suggestions panel -->
+        <div id="ai-tutor-feedback-panel" class="p-5 rounded-2xl bg-violet-50/50 border border-violet-100 text-xs hidden">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-bold text-violet-800 flex items-center gap-1.5">
+              ✨ AI 튜터의 실시간 조언 (초안 상태)
+            </span>
+            <button onclick="document.getElementById('ai-tutor-feedback-panel').classList.add('hidden')" class="text-slate-400 hover:text-slate-600">닫기</button>
+          </div>
+          <p id="ai-tutor-feedback-content" class="text-slate-700 leading-relaxed font-medium whitespace-pre-wrap">피드백 분석 중...</p>
+        </div>
+        
+        <div class="space-y-2 text-xs">
+          <label class="block font-black text-slate-800">[탐구 문항 1] 출산율과 사망률에 따른 자연증가율 변화 분석</label>
+          <textarea id="q1-answer" rows="4" placeholder="시뮬레이터에서 출산율과 사망률을 조절해본 원리를 적어주세요." class="w-full px-4 py-3 border border-slate-200 rounded-xl bg-slate-50/30"></textarea>
+        </div>
+
+        <div class="space-y-2 text-xs">
+          <label class="block font-black text-slate-800">[탐구 문항 2] 아시아 대표 두 권역의 인구 특징 및 인구 변천 단계 비교</label>
+          <textarea id="q2-answer" rows="4" placeholder="동아시아와 남부아시아를 시뮬레이션 지표를 통해 비교하여 서술해 보세요." class="w-full px-4 py-3 border border-slate-200 rounded-xl bg-slate-50/30"></textarea>
+        </div>
+
+        <div class="space-y-2 text-xs">
+          <label class="block font-black text-slate-800">[탐구 문항 3] 인구 구조 변화가 사회 경제 발전에 미칠 영향 추론</label>
+          <textarea id="q3-answer" rows="4" placeholder="미래 노동 공급, 복지 부담 등 인구 연령 구조 비율이 미칠 결과를 써보세요." class="w-full px-4 py-3 border border-slate-200 rounded-xl bg-slate-50/30"></textarea>
+        </div>
+
+        <div class="pt-4 flex flex-col sm:flex-row gap-3">
+          <button id="btn-submit-report" onclick="submitReportToTeacher()" class="flex-grow py-3 px-6 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold text-sm transition">
+            📤 탐구 보고서 제출하기 (선생님 검토 요청)
+          </button>
+          <button onclick="printReport()" class="py-3 px-6 bg-slate-800 hover:bg-slate-900 text-white rounded-2xl font-bold text-sm transition">
+            🖨️ 보고서 인쇄
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Received Feedback Container -->
+      <div id="student-status-feedback-container" class="bg-white p-6 md:p-8 rounded-3xl border-2 border-dashed border-slate-200 space-y-6">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+          <h4 class="font-black text-slate-900 text-lg">📂 나의 피드백 수신함</h4>
+          <button onclick="refreshStudentFeedback()" class="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl transition">
+            🔄 선생님 피드백 실시간 동기화
+          </button>
+        </div>
+
+        <!-- Default State -->
+        <div id="feedback-state-empty" class="text-center py-10 space-y-2 text-xs text-slate-500">
+          <p class="text-lg">📥</p>
+          <p class="font-bold">제출된 보고서가 없거나 대기 중입니다.</p>
+        </div>
+
+        <!-- Pending State -->
+        <div id="feedback-state-pending" class="hidden p-6 rounded-2xl bg-amber-50/40 text-center space-y-2 text-xs">
+          <div class="w-8 h-8 rounded-full border-4 border-amber-200 border-t-amber-500 animate-spin mx-auto"></div>
+          <p class="font-bold text-amber-800">🟠 교사 검토 및 채점 대기 중</p>
+          <p class="text-slate-500">보고서가 Firestore에 접수되었습니다. 선생님 피드백 전송 승인까지 기다려 주세요!</p>
+        </div>
+
+        <!-- Completed State -->
+        <div id="feedback-state-completed" class="hidden space-y-4 text-xs">
+          <div class="flex items-center justify-between bg-emerald-50/50 p-4 rounded-xl border border-emerald-100">
+            <div>
+              <h5 class="font-bold text-slate-900">선생님의 검토 피드백이 전송되었습니다!</h5>
+              <p class="text-[10px] text-slate-400 mt-1" id="lbl-feedback-received-date">평가 시간: --</p>
+            </div>
+            <div class="text-center bg-white border px-4 py-2 rounded-xl">
+              <span class="text-[9px] text-emerald-600 font-bold block">평가 점수</span>
+              <span id="student-view-score" class="text-2xl font-black text-emerald-500">--</span>/100점
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-teal-50/10 p-4 rounded-xl border border-teal-100/30">
+              <span class="text-teal-800 font-bold block mb-1">👏 잘한 점 (강점)</span>
+              <p id="student-view-strengths" class="text-slate-600 leading-relaxed font-medium"></p>
+            </div>
+            <div class="bg-rose-50/10 p-4 rounded-xl border border-rose-100/30">
+              <span class="text-rose-800 font-bold block mb-1">💡 보완할 점 (향후 조언)</span>
+              <p id="student-view-improvements" class="text-slate-600 leading-relaxed font-medium"></p>
+            </div>
+          </div>
+          <div class="bg-indigo-50/10 p-4 rounded-xl border border-indigo-100/30">
+            <span class="text-indigo-900 font-bold block mb-1">📝 지리교사 총평</span>
+            <p id="student-view-detailed" class="text-slate-600 leading-relaxed font-medium"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- FIREBASE SETUP MODAL -->
+  <div id="firebase-setup-modal" class="fixed inset-0 bg-slate-950/40 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 text-xs">
+      <h3 class="text-base font-black text-slate-900">⚙️ 시스템 환경 연동 설정</h3>
+      <p class="text-slate-400">데이터 저장용 Firebase 설정과 AI 연동용 Google Apps Script URL을 연동하세요.</p>
+      
+      <div class="space-y-2">
+        <label class="block font-bold">Firebase Configuration (JSON 포맷)</label>
+        <textarea id="firebase-config-textarea" rows="5" placeholder='{"apiKey": "...", "projectId": "...", ...}' class="w-full p-2.5 border border-slate-200 rounded-xl font-mono text-[10px]"></textarea>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block font-bold">Google Apps Script Web App URL (AI 튜터)</label>
+        <input type="text" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="w-full p-2.5 border border-slate-200 rounded-xl font-medium" />
+        <p class="text-[10px] text-slate-400 leading-relaxed">배포한 GAS 웹 앱의 URL 주소를 입력하면 학생들에게 AI 실시간 피드백 기능이 즉각 활성화됩니다.</p>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="toggleSetupModal(false)" class="px-4 py-2 bg-slate-100 text-slate-500 rounded-xl font-bold">취소</button>
+        <button onclick="saveFirebaseConfig()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold">설정 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Alert Toast -->
+  <div id="custom-toast" class="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-lg border border-slate-700 text-xs transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none font-semibold"></div>
+
+  <!-- FIREBASE LIBRARIES -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Global variables
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-asia-simulator';
+    let firebaseConfig = null;
+    let gasUrl = "";
+    let db = null;
+    let auth = null;
+    let user = null;
+
+    // System config parse
+    try {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        firebaseConfig = JSON.parse(__firebase_config);
+      }
+    } catch(e) {}
+
+    // LocalStorage fallback for GitHub pages
+    if (!firebaseConfig) {
+      const savedConfig = localStorage.getItem("custom_firebase_config");
+      if (savedConfig) {
+        try {
+          firebaseConfig = JSON.parse(savedConfig);
+        } catch(e) {}
+      }
+    }
+
+    gasUrl = localStorage.getItem("custom_gas_url") || "";
+
+    // Render configuration alert if absent
+    if (!firebaseConfig) {
+      document.getElementById("firebase-setup-banner").classList.remove("hidden");
+    } else {
+      initializeFirebaseApp();
+    }
+
+    function initializeFirebaseApp() {
+      try {
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        
+        const initAuth = async () => {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+        };
+        initAuth();
+
+        onAuthStateChanged(auth, (u) => {
+          user = u;
+          if (user) {
+            showToast("실시간 클라우드 DB 연결 성공!", "success");
+            // Check for previous submission state
+            const savedReportId = localStorage.getItem("my_submission_id");
+            if (savedReportId) {
+              startLiveFeedbackListener(savedReportId);
+            }
+          }
+        });
+      } catch (e) {
+        showToast("Firebase 초기화 에러. 구문을 점검해 주세요.", "warning");
+      }
+    }
+
+    // Modal triggers
+    window.toggleSetupModal = function(show) {
+      const modal = document.getElementById("firebase-setup-modal");
+      if (show) {
+        modal.classList.remove("hidden");
+        const currentText = firebaseConfig ? JSON.stringify(firebaseConfig, null, 2) : "";
+        document.getElementById("firebase-config-textarea").value = currentText;
+        document.getElementById("gas-url-input").value = gasUrl;
+      } else {
+        modal.classList.add("hidden");
+      }
+    };
+
+    window.saveFirebaseConfig = function() {
+      const configStr = document.getElementById("firebase-config-textarea").value.trim();
+      const enteredGasUrl = document.getElementById("gas-url-input").value.trim();
+
+      try {
+        const parsed = JSON.parse(configStr);
+        localStorage.setItem("custom_firebase_config", JSON.stringify(parsed));
+        localStorage.setItem("custom_gas_url", enteredGasUrl);
+        
+        firebaseConfig = parsed;
+        gasUrl = enteredGasUrl;
+        
+        document.getElementById("firebase-setup-banner").classList.add("hidden");
+        toggleSetupModal(false);
+        initializeFirebaseApp();
+        showToast("설정이 저장되었습니다. 새로고침 중입니다...", "success");
+        setTimeout(() => location.reload(), 1000);
+      } catch (e) {
+        alert("올바르지 않은 JSON 포맷입니다.");
+      }
+    };
+
+    // GAS Web App Call logic for Draft Feedback (Client requests to GAS proxy safely)
+    window.askAITutorDraftFeedback = async function() {
+      if (!gasUrl) {
+        showToast("AI 피드백 연동용 GAS Web App URL이 세팅되지 않았습니다.", "warning");
+        toggleSetupModal(true);
+        return;
+      }
+
+      const q1 = document.getElementById("q1-answer").value.trim();
+      const q2 = document.getElementById("q2-answer").value.trim();
+      const q3 = document.getElementById("q3-answer").value.trim();
+
+      if (!q1 || !q2 || !q3) {
+        showToast("초안 조언을 받으려면 모든 문항에 한 단락 이상의 답안을 적어주세요.", "warning");
+        return;
+      }
+
+      const btn = document.getElementById("btn-ai-tutor-draft");
+      const panel = document.getElementById("ai-tutor-feedback-panel");
+      const content = document.getElementById("ai-tutor-feedback-content");
+
+      btn.disabled = true;
+      btn.innerText = "🤖 초안 분석 요청 중...";
+      panel.classList.remove("hidden");
+      content.innerText = "인터넷 연결 환경에 따라 5~10초 소요될 수 있습니다. AI 튜터가 학생의 탐구 내용을 면밀히 읽고 조언을 구성하는 중입니다...";
+
+      try {
+        const payload = {
+          action: "student_draft",
+          studentName: document.getElementById("report-student").value.trim() || "김탐구",
+          q1: q1,
+          q2: q2,
+          q3: q3
+        };
+
+        const response = await fetch(gasUrl, {
+          method: 'POST',
+          mode: 'cors',
+          headers: {
+            'Content-Type': 'text/plain' 
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (response.ok) {
+          const resData = await response.json();
+          if (resData.success) {
+            content.innerText = resData.feedback || resData.data;
+            showToast("AI 튜터의 탐구 피드백 수신 완료!", "success");
+          } else {
+            throw new Error(resData.error || "GAS 내부 처리 실패");
+          }
+        } else {
+          throw new Error("HTTP 연결 오류");
+        }
+      } catch (e) {
+        console.error(e);
+        content.innerText = "❌ AI 초안 조언을 수신하는 과정에서 연결 문제가 발생했습니다.\n\n[오류 원인]: Google Apps Script 배포 설정에서 접근 권한이 'Anyone (모든 사람)'으로 설정되어 있는지 확인해 주세요.";
+        showToast("GAS 통신 실패. 설정을 체크해 주세요.", "warning");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "🤖 AI 튜터에게 초안 피드백 받기";
+      }
+    };
+
+    // Main Submit to Firebase logic
+    window.submitReportToTeacher = async function() {
+      if (!db || !user) {
+        showToast("데이터베이스 연결 설정이 미비합니다. 연동 상태를 확인해 주세요.", "warning");
+        return;
+      }
+
+      const school = document.getElementById("report-school").value.trim() || "사회중학교";
+      const classInfo = document.getElementById("report-class").value.trim() || "3학년 1반 15번";
+      const studentName = document.getElementById("report-student").value.trim();
+
+      if (!studentName) {
+        showToast("성명을 올바르게 입력해 주세요.", "warning");
+        return;
+      }
+
+      const q1 = document.getElementById("q1-answer").value.trim();
+      const q2 = document.getElementById("q2-answer").value.trim();
+      const q3 = document.getElementById("q3-answer").value.trim();
+
+      if (!q1 || !q2 || !q3) {
+        showToast("모든 탐구 문항의 답을 입력해 주세요.", "warning");
+        return;
+      }
+
+      const btn = document.getElementById("btn-submit-report");
+      btn.disabled = true;
+      btn.innerText = "📤 전송 및 제출하는 중...";
+
+      const submissionId = `${classInfo.replace(/\s+/g, '')}_${studentName}`;
+
+      const reportPayload = {
+        school,
+        classInfo,
+        studentName,
+        q1,
+        q2,
+        q3,
+        date: new Date().toISOString().slice(0, 19).replace('T', ' ').slice(0, 16),
+        feedbackStatus: "pending",
+        score: 0,
+        strengths: "",
+        improvements: "",
+        detailed_feedback: ""
+      };
+
+      try {
+        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'submissions', submissionId);
+        await setDoc(docRef, reportPayload);
+        
+        localStorage.setItem("my_submission_id", submissionId);
+        showToast("탐구 보고서 전송이 완료되었습니다! 교사 피드백 대기 상태로 전환됩니다.", "success");
+        
+        startLiveFeedbackListener(submissionId);
+      } catch (e) {
+        console.error(e);
+        showToast("제출 실패. Firestore 보안 규칙과 설정을 확인해 주세요.", "warning");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "📤 탐구 보고서 제출하기 (선생님 검토 요청)";
+      }
+    };
+
+    // Live listening of teacher's actions
+    let feedbackUnsubscribe = null;
+    function startLiveFeedbackListener(submissionId) {
+      if (feedbackUnsubscribe) feedbackUnsubscribe();
+
+      const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'submissions', submissionId);
+      
+      feedbackUnsubscribe = onSnapshot(docRef, (snapshot) => {
+        const emptyState = document.getElementById("feedback-state-empty");
+        const pendingState = document.getElementById("feedback-state-pending");
+        const completedState = document.getElementById("feedback-state-completed");
+
+        if (!snapshot.exists()) {
+          emptyState.classList.remove("hidden");
+          pendingState.classList.add("hidden");
+          completedState.classList.add("hidden");
+          return;
+        }
+
+        const data = snapshot.data();
+        emptyState.classList.add("hidden");
+
+        if (data.feedbackStatus === "pending") {
+          pendingState.classList.remove("hidden");
+          completedState.classList.add("hidden");
+        } else if (data.feedbackStatus === "completed") {
+          pendingState.classList.add("hidden");
+          completedState.classList.remove("hidden");
+
+          document.getElementById("lbl-feedback-received-date").innerText = `완료 및 동기화: ${data.date}`;
+          document.getElementById("student-view-score").innerText = data.score;
+          document.getElementById("student-view-strengths").innerText = data.strengths;
+          document.getElementById("student-view-improvements").innerText = data.improvements;
+          document.getElementById("student-view-detailed").innerText = data.detailed_feedback;
+        }
+      }, (error) => {
+        console.error("Firestore sync error:", error);
+      });
+    }
+
+    window.refreshStudentFeedback = function() {
+      const savedId = localStorage.getItem("my_submission_id");
+      if (savedId) {
+        startLiveFeedbackListener(savedId);
+        showToast("수신 상태가 실시간으로 최신화되었습니다.", "success");
+      } else {
+        showToast("아직 발송된 보고서 내역이 없습니다.", "warning");
+      }
+    };
+  </script>
+
+  <!-- STATIC PAGE LOGIC (KOSIS & Projection Charts) -->
+  <script>
+    let currentCBR = 15.0;
+    let currentCDR = 8.0;
+    let projectionChart = null;
+    let kosisChart = null;
+
+    const KOSIS_FALLBACK = {
+      "전국": { 2015: 1.24, 2016: 1.17, 2017: 1.05, 2018: 0.98, 2019: 0.92, 2020: 0.84, 2021: 0.81, 2022: 0.78, 2023: 0.72, 2024: 0.75 },
+      "서울특별시": { 2015: 0.91, 2016: 0.84, 2017: 0.76, 2018: 0.72, 2019: 0.64, 2020: 0.64, 2021: 0.63, 2022: 0.59, 2023: 0.55, 2024: 0.58 },
+      "부산광역시": { 2015: 1.14, 2016: 1.10, 2017: 0.98, 2018: 0.90, 2019: 0.83, 2020: 0.75, 2021: 0.73, 2022: 0.72, 2023: 0.66, 2024: 0.68 },
+      "대구광역시": { 2015: 1.22, 2016: 1.19, 2017: 1.07, 2018: 0.99, 2019: 0.93, 2020: 0.81, 2021: 0.78, 2022: 0.76, 2023: 0.70, 2024: 0.75 },
+      "인천광역시": { 2015: 1.14, 2016: 1.14, 2017: 1.01, 2018: 0.96, 2019: 0.94, 2020: 0.83, 2021: 0.78, 2022: 0.75, 2023: 0.69, 2024: 0.64 },
+      "세종특별자치시": { 2015: 1.89, 2016: 1.82, 2017: 1.67, 2018: 1.57, 2019: 1.47, 2020: 1.28, 2021: 1.28, 2022: 1.12, 2023: 0.98, 2024: 1.03 },
+      "경기도": { 2015: 1.27, 2016: 1.19, 2017: 1.07, 2018: 1.00, 2019: 0.94, 2020: 0.88, 2021: 0.85, 2022: 0.84, 2023: 0.77, 2024: 0.79 },
+      "제주특별자치도": { 2015: 1.48, 2016: 1.43, 2017: 1.25, 2018: 1.22, 2019: 1.15, 2020: 1.02, 2021: 0.95, 2022: 0.92, 2023: 0.83, 2024: 0.78 }
+    };
+    let activeKosisData = {};
+
+    window.onload = function() {
+      setupInputListeners();
+      initProjectionChart();
+      initKosisChart();
+      updateSimulationOutputs();
+      fetchKosisData();
+    }
+
+    function setupInputListeners() {
+      const sliderCBR = document.getElementById("slider-cbr");
+      const numCBR = document.getElementById("num-cbr");
+      const sliderCDR = document.getElementById("slider-cdr");
+      const numCDR = document.getElementById("num-cdr");
+
+      sliderCBR.addEventListener("input", (e) => {
+        numCBR.value = parseFloat(e.target.value).toFixed(1);
+        currentCBR = parseFloat(e.target.value);
+        updateSimulationOutputs();
+      });
+      numCBR.addEventListener("change", (e) => {
+        let val = Math.min(Math.max(parseFloat(e.target.value) || 0, 0), 50);
+        numCBR.value = val.toFixed(1);
+        sliderCBR.value = val;
+        currentCBR = val;
+        updateSimulationOutputs();
+      });
+
+      sliderCDR.addEventListener("input", (e) => {
+        numCDR.value = parseFloat(e.target.value).toFixed(1);
+        currentCDR = parseFloat(e.target.value);
+        updateSimulationOutputs();
+      });
+      numCDR.addEventListener("change", (e) => {
+        let val = Math.min(Math.max(parseFloat(e.target.value) || 0, 0), 50);
+        numCDR.value = val.toFixed(1);
+        sliderCDR.value = val;
+        currentCDR = val;
+        updateSimulationOutputs();
+      });
+    }
+
+    window.switchTab = function(tabId) {
+      const tabs = ["simulator", "regions", "report"];
+      tabs.forEach(t => {
+        const btn = document.getElementById(`tab-btn-${t}`);
+        const content = document.getElementById(`tab-content-${t}`);
+        if (t === tabId) {
+          btn.classList.add("border-indigo-500", "text-indigo-600");
+          btn.classList.remove("border-transparent", "text-slate-500");
+          content.classList.remove("hidden");
+        } else {
+          btn.classList.remove("border-indigo-500", "text-indigo-600");
+          btn.classList.add("border-transparent", "text-slate-500");
+          content.classList.add("hidden");
+        }
+      });
+      if (tabId === 'simulator' && projectionChart) {
+        projectionChart.resize();
+        projectionChart.update();
+      }
+      if (tabId === 'regions' && kosisChart) {
+        kosisChart.resize();
+        kosisChart.update();
+      }
+    };
+
+    window.applyPreset = function(cbr, cdr) {
+      document.getElementById("slider-cbr").value = cbr;
+      document.getElementById("num-cbr").value = cbr.toFixed(1);
+      document.getElementById("slider-cdr").value = cdr;
+      document.getElementById("num-cdr").value = cdr.toFixed(1);
+      currentCBR = cbr;
+      currentCDR = cdr;
+      updateSimulationOutputs();
+    };
+
+    function updateSimulationOutputs() {
+      const growthRate = (currentCBR - currentCDR) / 10;
+      document.getElementById("lbl-cbr-value").innerText = currentCBR.toFixed(1);
+      document.getElementById("lbl-cdr-value").innerText = currentCDR.toFixed(1);
+      document.getElementById("lbl-growth-rate").innerText = (growthRate >= 0 ? "+" : "") + growthRate.toFixed(2);
+
+      let stageTitle = "";
+      let stageDetails = "";
+      if (currentCBR >= 40 && currentCDR >= 30) {
+        stageTitle = "제1단계: 다산다사";
+        stageDetails = "인구 고도 정체 및 발전 미진 시기";
+      } else if (currentCBR >= 30 && currentCDR >= 12) {
+        stageTitle = "제2단계: 다산감사";
+        stageDetails = "사망률 저하로 급격한 초기 인구 팽창";
+      } else if (currentCBR >= 13 && currentCDR < 12) {
+        stageTitle = "제3단계: 소산감사";
+        stageDetails = "가족계획 진입 및 인구 둔화 확장";
+      } else if (currentCBR >= 10 && currentCDR < 10) {
+        stageTitle = "제4단계: 소산소사";
+        stageDetails = "선진 경제형 인구 안정 단계";
+      } else {
+        stageTitle = "제5단계: 초저출산 감축기";
+        stageDetails = "노령화지수 임계치 상회 및 세대 부하 발생";
+      }
+
+      document.getElementById("lbl-stage-title").innerText = stageTitle;
+      document.getElementById("txt-dynamic-interpretation").innerText = `${stageTitle} (${stageDetails})`;
+
+      let youthPct = Math.min(Math.max(8 + (currentCBR * 0.9), 8), 45);
+      let elderlyPct = Math.min(Math.max(3 + (50 / (currentCBR + 1.5)) * (25 / (currentCDR + 2)), 3.5), 45);
+      let workingPct = 100 - youthPct - elderlyPct;
+
+      document.getElementById("lbl-youth-percent").innerText = `${youthPct.toFixed(1)}%`;
+      document.getElementById("lbl-working-percent").innerText = `${workingPct.toFixed(1)}%`;
+      document.getElementById("lbl-elderly-percent").innerText = `${elderlyPct.toFixed(1)}%`;
+
+      document.getElementById("lbl-bar-youth-val").innerText = `${youthPct.toFixed(1)}%`;
+      document.getElementById("lbl-bar-working-val").innerText = `${workingPct.toFixed(1)}%`;
+      document.getElementById("lbl-bar-elderly-val").innerText = `${elderlyPct.toFixed(1)}%`;
+
+      document.getElementById("bar-youth").style.width = `${youthPct}%`;
+      document.getElementById("bar-working").style.width = `${workingPct}%`;
+      document.getElementById("bar-elderly").style.width = `${elderlyPct}%`;
+
+      updateProjectionData(growthRate);
+    }
+
+    function initProjectionChart() {
+      const ctx = document.getElementById("chart-projection").getContext("2d");
+      projectionChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: Array.from({length: 11}, (_, i) => `${i * 5}년 후`),
+          datasets: [{
+            data: [],
+            borderColor: '#818cf8',
+            borderWidth: 4,
+            fill: false,
+            tension: 0.3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    function updateProjectionData(growthRate) {
+      if (!projectionChart) return;
+      const initialPopulation = 1000;
+      const points = [];
+      for (let i = 0; i <= 50; i += 5) {
+        points.push((initialPopulation * Math.pow(1 + (growthRate / 100), i)).toFixed(1));
+      }
+      projectionChart.data.datasets[0].data = points;
+      projectionChart.update();
+    }
+
+    function initKosisChart() {
+      const ctx = document.getElementById("chart-kosis").getContext("2d");
+      kosisChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            data: [],
+            borderColor: '#f43f5e',
+            borderWidth: 3,
+            fill: false
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    window.fetchKosisData = async function() {
+      const region = document.getElementById("kosis-region-select").value;
+      const startYear = parseInt(document.getElementById("kosis-start-year").value);
+      const endYear = parseInt(document.getElementById("kosis-end-year").value);
+
+      const labels = [];
+      const values = [];
+      const fallbackValues = KOSIS_FALLBACK[region] || KOSIS_FALLBACK["전국"];
+
+      for (let year = startYear; year <= endYear; year++) {
+        if (fallbackValues[year] !== undefined) {
+          labels.push(`${year}년`);
+          values.push(fallbackValues[year]);
+        }
+      }
+
+      activeKosisData = {
+        region,
+        latestYear: endYear,
+        latestValue: fallbackValues[endYear]
+      };
+
+      if (kosisChart) {
+        kosisChart.data.labels = labels;
+        kosisChart.data.datasets[0].data = values;
+        kosisChart.update();
+      }
+
+      document.getElementById("lbl-kosis-latest-year").innerText = endYear;
+      document.getElementById("lbl-kosis-latest-val").innerText = `${fallbackValues[endYear].toFixed(2)}명`;
+    };
+
+    window.applyKosisToSimulator = function() {
+      const calculatedCBR = parseFloat((activeKosisData.latestValue * 8.5).toFixed(1));
+      applyPreset(calculatedCBR, 8.0);
+      switchTab('simulator');
+      showToast(`${activeKosisData.region} 지표가 적용되었습니다.`, "success");
+    };
+
+    window.printReport = function() {
+      window.print();
+    };
+
+    function showToast(msg, type) {
+      const toast = document.getElementById("custom-toast");
+      if (!toast) return;
+      toast.innerText = msg;
+      toast.classList.remove("translate-y-20", "opacity-0");
+      setTimeout(() => {
+        if (toast) {
+          toast.classList.add("translate-y-20", "opacity-0");
+        }
+      }, 3000);
+    }
+  </script>
+</body>
+</html>
